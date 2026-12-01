@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+/* Paleta do PRD (valores aproximados — validar com o arquivo original) */
+@theme {
+  --color-marinho: #0e1626;
+  --color-aco: #5b7489;
+  --color-ardosia: #475c73;
+  --color-nevoa: #8fa1b2;
+  --color-fundo: #f3f5f8;
+  --color-superficie: #ffffff;
+  --color-linha: #dfe4ea;
+  --color-texto: #0e1626;
+  --color-texto-2: #4a5868;
+
+  /* Status: sempre acompanhados de ícone + texto (acessibilidade para daltônicos) */
+  --color-ok: #2a6f6b;        /* verde-petróleo */
+  --color-ok-bg: #e3efee;
+  --color-atencao: #8a5a12;   /* âmbar escuro (contraste AA em texto) */
+  --color-atencao-bg: #f7ecd9;
+  --color-critico: #9c4430;   /* terracota */
+  --color-critico-bg: #f6e3de;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-cormorant), ui-serif, Georgia, serif;
+}
+
+html,
+body {
+  background: var(--color-fundo);
+  color: var(--color-texto);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 1; /* números tabulares nos indicadores */
+}
+
+/* Componentes básicos reutilizados nos formulários */
+@layer components {
+  .campo {
+    @apply w-full rounded-md border border-linha bg-superficie px-3 py-2 text-sm text-texto outline-none transition focus:border-aco focus:ring-2 focus:ring-aco/25;
+  }
+  .rotulo {
+    @apply mb-1 block text-sm font-medium text-texto;
+  }
+  .btn-primario,
+  .btn-secundario {
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-primario {
+    @apply bg-ardosia text-white hover:bg-marinho;
+  }
+  .btn-secundario {
+    @apply border border-linha bg-superficie text-texto hover:border-nevoa hover:bg-fundo;
+  }
+  .cartao {
+    @apply rounded-lg border border-linha bg-superficie;
+  }
+  .tabela {
+    @apply w-full text-left text-sm;
+  }
+  .tabela th {
+    @apply border-b border-linha px-4 py-2.5 text-xs font-semibold tracking-wide text-texto-2 uppercase;
+  }
+  .tabela td {
+    @apply border-b border-linha px-4 py-3 align-middle;
+  }
+  .tabela tbody tr:last-child td {
+    @apply border-b-0;
+  }
+}

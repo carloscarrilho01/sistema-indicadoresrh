@@ -1,0 +1,68 @@
+# Painel de Indicadores de RH — talent.rh
+
+Implementação do PRD (`../PRD — Painel de Indicadores de RH (talent.rh).md`).
+Stack: Next.js 16 (App Router) + Supabase (Postgres, Auth, RLS) + Tailwind 4 + Recharts.
+
+## Status — Fase 1: Base + Desligamento
+
+| Item do PRD | Situação |
+| --- | --- |
+| Empresas (multiempresa), usuários e perfis (admin talent.rh, RH, gestor, sócio) | ✅ |
+| Áreas, cargos, colaboradores, importação CSV/Excel | ✅ |
+| Headcount mensal informado pelo RH (com fallback pelo cadastro) | ✅ |
+| Registro de desligamento + link único da pesquisa (e-mail / mensagem para WhatsApp) | ✅ |
+| Pesquisa pública sem login, mobile-first, anônima ou identificada, com aviso LGPD | ✅ |
+| Validade configurável do link + sinalização de lembrete após 3 dias (RF-DS02) | ✅ (lembrete manual; envio automático depende de provedor de e-mail) |
+| Mínimo de 3 respostas por recorte (RF-DS04) | ✅ (aplicado no banco, via RPC) |
+| Indicadores: turnover, voluntário, precoce, motivos, notas por dimensão, eNPS, taxa de resposta, tempo de casa | ✅ |
+| Painel com filtros por período e área, metas com cor + ícone + texto | ✅ |
+| Notas da entrevista qualitativa visíveis só para RH; registro de acesso (LGPD) | ✅ |
+| "Abrir vaga de substituição" | ⏳ Fase 2 (R&S) |
+| Exportação PDF / Excel | ⏳ Fase 4 |
+
+## Como rodar
+
+1. **Criar o projeto no Supabase** (supabase.com → New project, região *South America (São Paulo)*).
+2. **Criar o banco:** Supabase → *SQL Editor* → colar e rodar todo o arquivo
+   `supabase/migrations/0001_fase1_base_desligamento.sql`.
+3. **Desativar cadastro público:** *Authentication → Sign In / Providers* → desmarque
+   "Allow new users to sign up" (os usuários são criados pelo sistema).
+4. **Criar o primeiro usuário:** *Authentication → Users → Add user* (marque "Auto Confirm").
+   O **primeiro** usuário criado vira automaticamente **admin talent.rh**.
+5. **Variáveis:** copie `.env.example` para `.env.local` e preencha (Project Settings → API Keys).
+6. Rodar:
+   ```bash
+   npm install
+   npm run dev
+   ```
+   Abra http://localhost:3000, entre com o usuário do passo 4, vá em **Empresas e usuários** e crie a primeira empresa.
+
+## Estrutura
+
+```
+src/
+  proxy.ts                      # sessão Supabase + redireciona quem não está logado
+  lib/contexto.ts               # usuário, empresa selecionada e papel
+  lib/indicadores/turnover.ts   # fórmulas de rotatividade (funções puras)
+  app/login/                    # tela de login (capa)
+  app/p/[token]/                # pesquisa pública de desligamento
+  app/(app)/                    # área logada: painel, desligamentos, colaboradores, headcount, cadastros, empresas
+supabase/migrations/            # schema, RLS e RPCs
+```
+
+## Segurança e LGPD
+
+- Todas as tabelas têm `empresa_id` e **RLS**: cada usuário só enxerga as empresas em que é membro
+  (o admin talent.rh enxerga todas). Gestor vê apenas colaboradores/desligamentos da própria área.
+- Respostas individuais, convites e notas de entrevista: só RH/admin.
+- Indicadores da pesquisa saem de uma função no banco que só devolve agregados com ≥ 3 respostas.
+- Resposta anônima não guarda vínculo com o desligamento — só área, faixa de tempo de casa e mês.
+- `SUPABASE_SECRET_KEY` só é usada no servidor, para criar logins de novos usuários.
+
+## Fórmulas (PRD)
+
+- Turnover mensal = ((admissões + desligamentos) ÷ 2) ÷ headcount médio
+- Turnover voluntário = pedidos de demissão ÷ headcount médio
+- Turnover precoce = saídas com menos de 90 dias de casa ÷ admissões do período
+- eNPS = % promotores (9–10) − % detratores (0–6)
+- Headcount médio: valor informado pelo RH; se ausente, média de ativos no início e no fim do mês.
