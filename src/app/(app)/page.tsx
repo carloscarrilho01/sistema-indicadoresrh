@@ -1,34 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { FileDown, Sheet, CalendarDays, Sprout, Briefcase, PartyPopper } from "lucide-react";
 import { exigirEmpresa } from "@/lib/contexto";
 import { createClient } from "@/lib/supabase/server";
-import { Cabecalho, CartaoKpi, Aviso, SeloStatus, type Status } from "@/components/ui";
-import { calcularTurnover } from "@/lib/indicadores/turnover";
-import { calcularRS } from "@/lib/indicadores/rs";
+import { Cabecalho, CartaoKpi, Aviso, SeloStatus } from "@/components/ui";
 import { lerPeriodo } from "@/lib/periodo";
-import { calcularOnboarding, type PesquisaOB } from "@/lib/indicadores/onboarding";
-import { RESPONSAVEIS } from "@/lib/formato";
-import { pct, num, mesCurto, MOTIVOS_SAIDA, DIMENSOES, TIPOS_DESLIGAMENTO } from "@/lib/formato";
-import { situacaoPesquisa } from "./desligamentos/selo-pesquisa";
+import { carregarConsolidado } from "@/lib/indicadores/consolidado";
+import { avaliar } from "@/lib/metas";
+import {
+  pct, num, reais, mesCurto, dataBR, MOTIVOS_SAIDA, DIMENSOES, DIMENSOES_ONBOARDING, TIPOS_DESLIGAMENTO, RESPONSAVEIS, ORIGENS,
+} from "@/lib/formato";
 import { GraficoTurnover, GraficoBarrasH } from "./graficos";
 
 export const metadata: Metadata = { title: "Painel" };
 
-type Pesquisa = {
-  respostas: number;
-  suficiente: boolean;
-  enps?: number;
-  notas?: Record<string, number>;
-  motivos?: Record<string, number>;
-  voltaria?: { sim: number; talvez: number; nao: number };
-};
-
-function statusMeta(valor: number | null, meta: number | null): Status {
-  if (valor === null || meta === null) return "neutro";
-  if (valor <= meta) return "ok";
-  if (valor <= meta * 1.25) return "atencao";
-  return "critico";
-}
+const ICONE_AGENDA = { acao: PartyPopper, onboarding: Sprout, vaga: Briefcase } as const;
+const ROTULO_AGENDA = { acao: "Endomarketing", onboarding: "Onboarding", vaga: "R&S" } as const;
 
 export default async function PainelPage({ searchParams }: PageProps<"/">) {
   const ctx = await exigirEmpresa();
@@ -38,96 +25,28 @@ export default async function PainelPage({ searchParams }: PageProps<"/">) {
   const area = ctx.areaGestor ?? (typeof sp.area === "string" && sp.area ? sp.area : null);
 
   const supabase = await createClient();
-  const eid = ctx.empresa.id;
-
-  let qVagas = supabase.from("vagas").select("id, titulo, status, data_abertura, prazo, data_fechamento, custo, area_id").eq("empresa_id", eid);
-  if (area) qVagas = qVagas.eq("area_id", area);
-
-  const [
-    { data: colabs }, { data: desls }, { data: hcs }, { data: areas }, { data: pesq }, convRes,
-    { data: vagas }, { data: cands }, { data: etapas }, { data: obs }, { data: obTarefas }, { data: pesqOb },
-  ] = await Promise.all([
-    supabase.from("colaboradores").select("id, area_id, data_admissao, data_desligamento").eq("empresa_id", eid).limit(5000),
-    supabase.from("desligamentos").select("colaborador_id, tipo, data_desligamento").eq("empresa_id", eid).limit(5000),
-    supabase.from("headcount_mensal").select("area_id, mes, quantidade").eq("empresa_id", eid).gte("mes", meses[0]),
-    supabase.from("areas").select("id, nome").eq("empresa_id", eid).order("nome"),
-    supabase.rpc("indicadores_pesquisa_desligamento", {
-      p_empresa: eid,
-      p_inicio: meses[0],
-      p_fim: `${ate}-28`,
-      p_area: area,
-    }),
-    ctx.podeEditar
-      ? supabase
-          .from("convites_desligamento")
-          .select("desligamento_id, expira_em, respondido_em, enviado_em, lembrete_enviado_em, desligamentos(data_desligamento, colaboradores(nome, area_id))")
-          .eq("empresa_id", eid)
-      : Promise.resolve({ data: null }),
-    qVagas.limit(2000),
-    supabase
-      .from("candidatos")
-      .select("vaga_id, origem, ordem_max, situacao, data_contratacao, colaborador_id, colaboradores(id, data_admissao, data_desligamento)")
-      .eq("empresa_id", eid)
-      .limit(10000),
-    supabase.from("etapas_funil").select("id, nome, ordem, tipo").eq("empresa_id", eid),
-    supabase.from("onboardings").select("id, status, data_admissao, colaboradores(area_id)").eq("empresa_id", eid).limit(2000),
-    supabase.from("onboarding_tarefas").select("onboarding_id, responsavel, tipo, prazo, status, concluida_em").eq("empresa_id", eid).limit(20000),
-    supabase.rpc("indicadores_pesquisa_onboarding", { p_empresa: eid, p_inicio: inicio, p_fim: fim, p_area: area }),
-  ]);
-
-  const hoje = new Date().toISOString().slice(0, 10);
-  const r = calcularTurnover(colabs ?? [], desls ?? [], hcs ?? [], meses, area, hoje);
-  const vagaIds = new Set((vagas ?? []).map((v) => v.id));
-  const candsArea = (cands ?? []).filter((c) => vagaIds.has(c.vaga_id));
-  const rs = calcularRS(
-    (vagas ?? []).map((v) => ({ ...v, custo: v.custo === null ? null : Number(v.custo) })),
-    candsArea,
-    etapas ?? [],
-    candsArea.flatMap((c) => {
-      const col = c.colaboradores as unknown as { id: string; data_admissao: string; data_desligamento: string | null } | null;
-      return col ? [col] : [];
-    }),
+  const c = await carregarConsolidado(supabase, {
+    empresaId: ctx.empresa.id,
+    metaTurnover: ctx.empresa.meta_turnover !== null ? Number(ctx.empresa.meta_turnover) : null,
+    podeEditar: ctx.podeEditar,
+    meses,
     inicio,
     fim,
-    new Date().toISOString().slice(0, 10),
-  );
-  const vagasForaSla = (vagas ?? []).filter(
-    (v) => (v.status === "aberta" || v.status === "em_andamento") && v.prazo && v.prazo < new Date().toISOString().slice(0, 10),
-  );
-  const pesquisa = (pesq ?? { respostas: 0, suficiente: false }) as Pesquisa;
-
-  // Onboarding
-  const obsArea = ((obs ?? []) as unknown as { id: string; status: string; data_admissao: string; colaboradores: { area_id: string | null } | null }[])
-    .filter((o) => !area || o.colaboradores?.area_id === area);
-  const ob = calcularOnboarding(obsArea, obTarefas ?? [], inicio, fim, new Date().toISOString().slice(0, 10));
-  const pOb = (pesqOb ?? {}) as Partial<PesquisaOB>;
-  const marcosOk = (["30", "60", "90"] as const).map((m) => pOb[m]).filter((x) => x?.suficiente);
-  const satisfacaoOb = marcosOk.length
-    ? marcosOk.reduce((s, x) => s + x!.media! * x!.respostas, 0) / marcosOk.reduce((s, x) => s + x!.respostas, 0)
-    : null;
-  const respostasOb = (["30", "60", "90"] as const).reduce((s, m) => s + (pOb[m]?.respostas ?? 0), 0);
-  const meta = ctx.empresa.meta_turnover !== null ? Number(ctx.empresa.meta_turnover) : null;
+    area,
+  });
+  const { metas, turnover: r, rs, onboarding: ob, endomarketing: em, pesquisa } = c;
 
   const atual = r.meses[r.meses.length - 1];
   const anterior = r.meses[r.meses.length - 2];
   const variacao = (a?: number | null, b?: number | null) => (a != null && b != null ? a - b : null);
+  const nomeArea = area ? c.areas.find((a) => a.id === area)?.nome : null;
+  const qsFiltro = new URLSearchParams({ de, ate, ...(area ? { area } : {}) }).toString();
 
-  // Taxa de resposta e pesquisas pendentes (só RH)
-  type Conv = { desligamento_id: string; expira_em: string; respondido_em: string | null; enviado_em: string; lembrete_enviado_em: string | null; desligamentos: { data_desligamento: string; colaboradores: { nome: string; area_id: string | null } } };
-  const convs = ((convRes.data ?? []) as unknown as Conv[]).filter((c) => {
-    const d = c.desligamentos?.data_desligamento;
-    return d && d >= inicio && d <= fim && (!area || c.desligamentos.colaboradores?.area_id === area);
-  });
-  const taxaResposta = convs.length ? (convs.filter((c) => c.respondido_em).length / convs.length) * 100 : null;
-  const paraLembrar = convs.filter((c) => situacaoPesquisa(c) === "lembrar");
-
-  // Alerta: áreas acima da meta no último mês
-  const areasAcima =
-    meta !== null && !area
-      ? (areas ?? [])
-          .map((a) => ({ nome: a.nome, to: calcularTurnover(colabs ?? [], desls ?? [], hcs ?? [], [atual.mes], a.id, hoje).meses[0].turnover }))
-          .filter((a) => a.to !== null && a.to > meta)
-      : [];
+  const sTurnover = avaliar(atual.turnover, metas.turnover, "menor");
+  const sFechamento = avaliar(rs.tempoMedioFechamento, metas.tempo_fechamento, "menor");
+  const sRetencao = avaliar(rs.retencao90, metas.retencao90, "maior");
+  const sSatOb = avaliar(c.satisfacaoOb, metas.satisfacao_onboarding, "maior", 0.3);
+  const sExecucao = avaliar(em.execucao, metas.execucao_endomarketing, "maior");
 
   const dadosGrafico = r.meses.map((m) => ({
     mes: mesCurto(m.mes),
@@ -136,18 +55,29 @@ export default async function PainelPage({ searchParams }: PageProps<"/">) {
     desligamentos: m.desligamentos,
     headcount: m.headcount,
   }));
-  const semHeadcountInformado = r.meses.some((m) => !m.headcountInformado);
 
-  const nomeArea = area ? areas?.find((a) => a.id === area)?.nome : null;
+  const temAlertas = c.vagasForaSla.length || ob.totalAtrasadas || c.areasAcima.length || c.paraLembrar;
 
   return (
     <>
       <Cabecalho
-        titulo="Painel de indicadores"
-        descricao={`${ctx.empresa.nome}${nomeArea ? ` · ${nomeArea}` : ""} · ${mesCurto(meses[0])} a ${mesCurto(atual.mes)}`}
+        titulo="Painel executivo"
+        descricao={`${ctx.empresa.nome}${nomeArea ? ` · ${nomeArea}` : ""} · ${mesCurto(meses[0])} a ${mesCurto(atual.mes)} — estamos contratando bem, integrando bem e retendo?`}
+        acoes={
+          <>
+            <Link href={`/relatorio?mes=${ate}${area ? `&area=${area}` : ""}`} className="btn-secundario" target="_blank">
+              <FileDown className="size-4" aria-hidden />Relatório PDF
+            </Link>
+            {ctx.podeEditar && (
+              <a href={`/exportar?${qsFiltro}`} className="btn-secundario">
+                <Sheet className="size-4" aria-hidden />Exportar Excel
+              </a>
+            )}
+          </>
+        }
       />
 
-      {/* Filtros em uma linha acima de tudo */}
+      {/* Filtros em uma linha acima de tudo (RF-DB01) */}
       <form className="mb-6 flex flex-wrap items-end gap-3">
         <div>
           <label className="rotulo" htmlFor="de">De</label>
@@ -162,7 +92,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/">) {
             <label className="rotulo" htmlFor="area">Área</label>
             <select id="area" name="area" defaultValue={area ?? ""} className="campo">
               <option value="">Todas</option>
-              {(areas ?? []).map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
+              {c.areas.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
             </select>
           </div>
         )}
@@ -170,137 +100,88 @@ export default async function PainelPage({ searchParams }: PageProps<"/">) {
       </form>
 
       {/* Alertas */}
-      {(areasAcima.length > 0 || paraLembrar.length > 0 || vagasForaSla.length > 0 || ob.totalAtrasadas > 0) && (
+      {temAlertas ? (
         <div className="mb-6 space-y-2">
+          {c.vagasForaSla.length > 0 && (
+            <Aviso tipo="erro">
+              {c.vagasForaSla.length} vaga(s) fora do prazo:{" "}
+              {c.vagasForaSla.slice(0, 3).map((v, i) => (
+                <span key={v.id}>{i > 0 && ", "}<Link href={`/vagas/${v.id}`} className="font-medium underline">{v.titulo}</Link></span>
+              ))}
+              {c.vagasForaSla.length > 3 && "…"}
+            </Aviso>
+          )}
           {ob.totalAtrasadas > 0 && (
             <Aviso tipo="erro">
-              {ob.totalAtrasadas} tarefa(s) de onboarding atrasada(s) (
-              {Object.entries(ob.atrasadasPorResponsavel).map(([k, v]) => `${RESPONSAVEIS[k]} ${v}`).join(" · ")}).{" "}
+              {ob.totalAtrasadas} tarefa(s) de onboarding atrasada(s) ({Object.entries(ob.atrasadasPorResponsavel).map(([k, v]) => `${RESPONSAVEIS[k]} ${v}`).join(" · ")}).{" "}
               <Link href="/onboarding/pendencias" className="font-medium underline">Ver pendências</Link>
             </Aviso>
           )}
-          {vagasForaSla.length > 0 && (
-            <Aviso tipo="erro">
-              {vagasForaSla.length} vaga(s) fora do prazo combinado:{" "}
-              {vagasForaSla.slice(0, 3).map((v, i) => (
-                <span key={v.id}>
-                  {i > 0 && ", "}
-                  <Link href={`/vagas/${v.id}`} className="font-medium underline">{v.titulo}</Link>
-                </span>
-              ))}
-              {vagasForaSla.length > 3 && "…"}
-            </Aviso>
-          )}
-          {areasAcima.map((a) => (
-            <Aviso key={a.nome} tipo="erro">
-              <b>{a.nome}</b>: turnover de {pct(a.to)} em {mesCurto(atual.mes)}, acima da meta de {pct(meta)}.
+          {c.areasAcima.map((a) => (
+            <Aviso key={a.id} tipo="erro">
+              <b>{a.nome}</b>: turnover de {pct(a.to)} em {mesCurto(atual.mes)}, acima da meta de {pct(metas.turnover)}.
             </Aviso>
           ))}
-          {paraLembrar.length > 0 && (
+          {c.paraLembrar > 0 && (
             <Aviso>
-              {paraLembrar.length} pesquisa(s) de desligamento sem resposta há mais de 3 dias.{" "}
-              <Link href="/desligamentos" className="font-medium underline">Ver e enviar lembrete</Link>
+              {c.paraLembrar} pesquisa(s) de desligamento sem resposta há mais de 3 dias.{" "}
+              <Link href="/desligamentos" className="font-medium underline">Enviar lembrete</Link>
             </Aviso>
           )}
         </div>
-      )}
+      ) : null}
 
-      {/* KPIs — Recrutamento */}
-      <h2 className="mb-3 text-sm font-semibold tracking-wide text-texto-2 uppercase">Contratação</h2>
-      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Linha principal de KPIs (PRD — conteúdo da tela) */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <CartaoKpi
           rotulo="Vagas abertas"
           valor={num(rs.vagasAbertas, 0)}
           detalhe={`${rs.fechadasNoPeriodo} fechada(s) no período`}
-          status={rs.vagasAbertas ? (vagasForaSla.length ? "critico" : "ok") : undefined}
-          statusTexto={rs.vagasAbertas ? (vagasForaSla.length ? `${vagasForaSla.length} fora do prazo` : "Todas no prazo") : undefined}
+          status={rs.vagasAbertas ? (c.vagasForaSla.length ? "critico" : "ok") : undefined}
+          statusTexto={rs.vagasAbertas ? (c.vagasForaSla.length ? `${c.vagasForaSla.length} fora do prazo` : "Todas no prazo") : undefined}
           href="/vagas"
         />
         <CartaoKpi
           rotulo="Tempo médio de fechamento"
           valor={rs.tempoMedioFechamento === null ? "—" : `${num(rs.tempoMedioFechamento, 0)} dias`}
           detalhe={`Dentro do SLA: ${pct(rs.dentroSla, 0)}`}
+          status={sFechamento?.status}
+          statusTexto={sFechamento?.texto}
           href="/vagas?status=fechada"
         />
-        <CartaoKpi
-          rotulo="Retenção 90 dias"
-          valor={pct(rs.retencao90, 0)}
-          detalhe={rs.contratadosAvaliaveis90 ? `${rs.contratadosAvaliaveis90} contratado(s) com 90+ dias` : "Sem contratados com 90+ dias no período"}
-          status={rs.retencao90 === null ? undefined : rs.retencao90 >= 90 ? "ok" : rs.retencao90 >= 75 ? "atencao" : "critico"}
-          statusTexto={rs.retencao90 === null ? undefined : rs.retencao90 >= 90 ? "Boa contratação" : rs.retencao90 >= 75 ? "Atenção" : "Crítico"}
-        />
-      </div>
-
-      {/* KPIs — Integração */}
-      <h2 className="mb-3 text-sm font-semibold tracking-wide text-texto-2 uppercase">Integração</h2>
-      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <CartaoKpi
-          rotulo="Satisfação do onboarding (1–5)"
-          valor={satisfacaoOb === null ? "—" : num(satisfacaoOb, 1)}
-          detalhe={satisfacaoOb === null ? `${respostasOb} resposta(s) — mínimo 3 por marco` : `média das pesquisas 30/60/90 · ${respostasOb} respostas`}
-          status={satisfacaoOb === null ? undefined : satisfacaoOb >= 4 ? "ok" : satisfacaoOb >= 3 ? "atencao" : "critico"}
-          statusTexto={satisfacaoOb === null ? undefined : satisfacaoOb >= 4 ? "Boa experiência" : satisfacaoOb >= 3 ? "Atenção" : "Crítico"}
-          href="/onboarding"
-        />
-        <CartaoKpi
-          rotulo="Tarefas de onboarding no prazo"
-          valor={pct(ob.noPrazo, 0)}
-          detalhe={`${ob.emAndamento} onboarding(s) em andamento`}
-          status={ob.noPrazo === null ? undefined : ob.noPrazo >= 85 ? "ok" : ob.noPrazo >= 70 ? "atencao" : "critico"}
-          statusTexto={ob.noPrazo === null ? undefined : ob.noPrazo >= 85 ? "Processo em dia" : ob.noPrazo >= 70 ? "Atenção" : "Processo travando"}
-          href="/onboarding/pendencias"
-        />
-        <CartaoKpi
-          rotulo="Participação na integração"
-          valor={pct(ob.participacaoIntegracao, 0)}
-          detalhe={ob.admitidosComIntegracao ? `${ob.admitidosComIntegracao} admitido(s) com encontro previsto` : "Nenhum encontro previsto no período"}
-        />
-      </div>
-
-      {/* KPIs — Retenção */}
-      <h2 className="mb-3 text-sm font-semibold tracking-wide text-texto-2 uppercase">Retenção</h2>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <CartaoKpi
           rotulo={`Turnover — ${mesCurto(atual.mes)}`}
           valor={pct(atual.turnover)}
           variacao={variacao(atual.turnover, anterior?.turnover)}
           menorMelhor
           detalhe={`média do período ${pct(r.turnoverMedio)}`}
-          status={statusMeta(atual.turnover, meta)}
-          statusTexto={meta === null ? "Defina a meta em Empresas" : statusMeta(atual.turnover, meta) === "ok" ? `Dentro da meta (${pct(meta)})` : `Acima da meta (${pct(meta)})`}
+          status={sTurnover?.status ?? "neutro"}
+          statusTexto={sTurnover?.texto ?? "Defina a meta em Empresas"}
           href={ctx.podeEditar ? "/desligamentos" : undefined}
         />
         <CartaoKpi
-          rotulo={`Turnover voluntário — ${mesCurto(atual.mes)}`}
-          valor={pct(atual.turnoverVoluntario)}
-          variacao={variacao(atual.turnoverVoluntario, anterior?.turnoverVoluntario)}
-          menorMelhor
-          detalhe={`média ${pct(r.turnoverVoluntarioMedio)}`}
+          rotulo="Retenção 90 dias"
+          valor={pct(rs.retencao90, 0)}
+          detalhe={rs.contratadosAvaliaveis90 ? `${rs.contratadosAvaliaveis90} contratado(s) com 90+ dias` : "Sem contratados com 90+ dias no período"}
+          status={sRetencao?.status}
+          statusTexto={sRetencao?.texto}
+          href="/vagas"
         />
         <CartaoKpi
-          rotulo="Turnover precoce (< 90 dias)"
-          valor={pct(r.turnoverPrecoce)}
-          detalhe={`${r.saidasPrecoces} saída(s) precoces ÷ ${r.admissoes} admissões no período`}
+          rotulo="Satisfação do onboarding (1–5)"
+          valor={c.satisfacaoOb === null ? "—" : num(c.satisfacaoOb, 1)}
+          detalhe={c.satisfacaoOb === null ? `${c.respostasOb} resposta(s) — mínimo 3 por marco` : `pesquisas 30/60/90 · ${c.respostasOb} respostas`}
+          status={sSatOb?.status}
+          statusTexto={sSatOb?.texto}
+          href="/onboarding"
         />
         <CartaoKpi
-          rotulo="Headcount atual"
-          valor={num(r.headcountAtual, 0)}
-          detalhe={`${r.admissoes} admissões · ${r.desligamentos} desligamentos no período`}
-          href="/colaboradores"
-        />
-        <CartaoKpi
-          rotulo="eNPS de saída"
-          valor={pesquisa.suficiente ? num(pesquisa.enps, 0) : "—"}
-          detalhe={pesquisa.suficiente ? `${pesquisa.respostas} respostas · escala −100 a +100` : `${pesquisa.respostas} resposta(s) — mínimo 3 para exibir`}
-          status={pesquisa.suficiente ? (pesquisa.enps! >= 0 ? "ok" : pesquisa.enps! >= -30 ? "atencao" : "critico") : undefined}
-          statusTexto={pesquisa.suficiente ? (pesquisa.enps! >= 0 ? "Positivo" : pesquisa.enps! >= -30 ? "Atenção" : "Crítico") : undefined}
-        />
-        <CartaoKpi
-          rotulo="Tempo médio de casa na saída"
-          valor={r.tempoMedioCasaMeses === null ? "—" : `${num(r.tempoMedioCasaMeses, 1)} meses`}
-          detalhe={taxaResposta !== null ? `Taxa de resposta da pesquisa: ${pct(taxaResposta, 0)}` : undefined}
-          status={taxaResposta !== null ? (taxaResposta >= 60 ? "ok" : taxaResposta >= 40 ? "atencao" : "critico") : undefined}
-          statusTexto={taxaResposta !== null ? (taxaResposta >= 60 ? "Resposta acima de 60%" : "Resposta abaixo da meta de 60%") : undefined}
+          rotulo="Ações de endomarketing realizadas"
+          valor={pct(em.execucao, 0)}
+          detalhe={`${em.realizadas} de ${em.planejadas} previstas até hoje`}
+          status={sExecucao?.status}
+          statusTexto={sExecucao?.texto}
+          href="/endomarketing"
         />
       </div>
 
@@ -308,10 +189,10 @@ export default async function PainelPage({ searchParams }: PageProps<"/">) {
       <section className="cartao mt-6 p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-marinho">Turnover mensal</h2>
-          {meta !== null && <span className="text-xs text-texto-2">Linha tracejada = meta de {pct(meta)}</span>}
+          {metas.turnover !== null && <span className="text-xs text-texto-2">Linha tracejada = meta de {pct(metas.turnover)}</span>}
         </div>
-        <GraficoTurnover dados={dadosGrafico} meta={meta} />
-        {semHeadcountInformado && (
+        <GraficoTurnover dados={dadosGrafico} meta={metas.turnover} />
+        {r.meses.some((m) => !m.headcountInformado) && (
           <p className="mt-2 text-xs text-texto-2">
             Meses sem headcount informado usam a média de ativos do cadastro.{" "}
             {ctx.podeEditar && <Link href="/headcount" className="underline">Informar headcount</Link>}
@@ -323,83 +204,151 @@ export default async function PainelPage({ searchParams }: PageProps<"/">) {
             <table className="tabela">
               <thead><tr><th>Mês</th><th>Headcount</th><th>Admissões</th><th>Desligamentos</th><th>Voluntários</th><th>Turnover</th><th>Voluntário</th><th>Meta</th></tr></thead>
               <tbody>
-                {r.meses.map((m) => (
-                  <tr key={m.mes}>
-                    <td>{mesCurto(m.mes)}</td>
-                    <td>{num(m.headcount)}{!m.headcountInformado && <span className="text-texto-2"> (cadastro)</span>}</td>
-                    <td>{m.admissoes}</td>
-                    <td>{m.desligamentos}</td>
-                    <td>{m.voluntarios}</td>
-                    <td>{pct(m.turnover)}</td>
-                    <td>{pct(m.turnoverVoluntario)}</td>
-                    <td><SeloStatus status={statusMeta(m.turnover, meta)} texto={meta === null ? "—" : statusMeta(m.turnover, meta) === "ok" ? "OK" : "Acima"} /></td>
-                  </tr>
-                ))}
+                {r.meses.map((m) => {
+                  const s = avaliar(m.turnover, metas.turnover, "menor");
+                  return (
+                    <tr key={m.mes}>
+                      <td>{mesCurto(m.mes)}</td>
+                      <td>{num(m.headcount)}{!m.headcountInformado && <span className="text-texto-2"> (cadastro)</span>}</td>
+                      <td>{m.admissoes}</td>
+                      <td>{m.desligamentos}</td>
+                      <td>{m.voluntarios}</td>
+                      <td>{pct(m.turnover)}</td>
+                      <td>{pct(m.turnoverVoluntario)}</td>
+                      <td>{s ? <SeloStatus status={s.status} texto={s.status === "ok" ? "OK" : s.status === "atencao" ? "Perto" : "Acima"} /> : "—"}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </details>
       </section>
 
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_20rem]">
+        <section className="cartao p-5">
+          <h2 className="mb-1 font-semibold text-marinho">Funil de R&S</h2>
+          <p className="mb-4 text-xs text-texto-2">% dos candidatos que avançam em cada etapa</p>
+          {rs.conversao.some((x) => x.entraram) ? (
+            <GraficoBarrasH maximo={100} sufixo="%" dados={rs.conversao.map((x) => ({ rotulo: x.etapa, valor: Math.round(x.taxa ?? 0) }))} />
+          ) : (
+            <p className="text-sm text-texto-2">Ainda não há candidatos no período.</p>
+          )}
+        </section>
+
+        {/* Próximos 30 dias */}
+        <section className="cartao p-5">
+          <h2 className="mb-3 flex items-center gap-1.5 font-semibold text-marinho"><CalendarDays className="size-4" aria-hidden />Próximos 30 dias</h2>
+          {c.agenda.length ? (
+            <ul className="max-h-80 space-y-2.5 overflow-y-auto text-sm">
+              {c.agenda.slice(0, 30).map((it, i) => {
+                const Icone = ICONE_AGENDA[it.tipo];
+                return (
+                  <li key={i} className="flex gap-2">
+                    <span className="w-11 shrink-0 text-xs font-semibold text-texto-2">{dataBR(it.data).slice(0, 5)}</span>
+                    <Icone aria-hidden className="mt-0.5 size-3.5 shrink-0 text-aco" />
+                    <span className="min-w-0">
+                      <Link href={it.href} className="hover:underline">{it.titulo}</Link>
+                      <span className="block text-xs text-texto-2">{ROTULO_AGENDA[it.tipo]}</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-sm text-texto-2">Nada agendado.</p>
+          )}
+        </section>
+      </div>
+
+      {/* Blocos por módulo */}
+      <h2 className="mt-8 mb-3 text-sm font-semibold tracking-wide text-texto-2 uppercase">Contratação</h2>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <CartaoKpi rotulo="Taxa de aceite de proposta" valor={pct(rs.taxaAceite, 0)} detalhe={`${rs.propostasAceitas} de ${rs.propostasFeitas}`} />
+        <CartaoKpi rotulo="Candidatos por vaga" valor={num(rs.candidatosPorVaga, 1)} />
+        <CartaoKpi
+          rotulo="Fonte que mais contrata"
+          valor={rs.fonteQueMaisContrata ? ORIGENS[rs.fonteQueMaisContrata] : "—"}
+          detalhe={rs.fonteQueMaisContrata ? `${rs.contratadosPorOrigem[rs.fonteQueMaisContrata]} contratação(ões)` : undefined}
+        />
+        <CartaoKpi rotulo="Custo por contratação" valor={reais(rs.custoPorContratacao)} />
+      </div>
+
+      <h2 className="mt-8 mb-3 text-sm font-semibold tracking-wide text-texto-2 uppercase">Retenção</h2>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <CartaoKpi
+          rotulo={`Turnover voluntário — ${mesCurto(atual.mes)}`}
+          valor={pct(atual.turnoverVoluntario)}
+          variacao={variacao(atual.turnoverVoluntario, anterior?.turnoverVoluntario)}
+          menorMelhor
+        />
+        <CartaoKpi rotulo="Turnover precoce (< 90 dias)" valor={pct(r.turnoverPrecoce)} detalhe={`${r.saidasPrecoces} de ${r.admissoes} admissões`} />
+        <CartaoKpi
+          rotulo="eNPS de saída"
+          valor={pesquisa.suficiente ? num(pesquisa.enps, 0) : "—"}
+          detalhe={pesquisa.suficiente ? `${pesquisa.respostas} respostas` : `${pesquisa.respostas} resposta(s) — mínimo 3`}
+          status={pesquisa.suficiente ? avaliar(pesquisa.enps, metas.enps, "maior", 20)?.status : undefined}
+          statusTexto={pesquisa.suficiente ? avaliar(pesquisa.enps, metas.enps, "maior", 20)?.texto : undefined}
+        />
+        <CartaoKpi
+          rotulo="Taxa de resposta (desligamento)"
+          valor={pct(c.taxaResposta, 0)}
+          detalhe={`Tempo médio de casa na saída: ${r.tempoMedioCasaMeses === null ? "—" : `${num(r.tempoMedioCasaMeses, 1)} meses`}`}
+          status={avaliar(c.taxaResposta, metas.taxa_resposta, "maior")?.status}
+          statusTexto={avaliar(c.taxaResposta, metas.taxa_resposta, "maior")?.texto}
+        />
+      </div>
+
+      <h2 className="mt-8 mb-3 text-sm font-semibold tracking-wide text-texto-2 uppercase">Integração e engajamento</h2>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <CartaoKpi
+          rotulo="Tarefas de onboarding no prazo"
+          valor={pct(ob.noPrazo, 0)}
+          detalhe={`${ob.emAndamento} onboarding(s) em andamento`}
+          status={avaliar(ob.noPrazo, metas.tarefas_no_prazo, "maior")?.status}
+          statusTexto={avaliar(ob.noPrazo, metas.tarefas_no_prazo, "maior")?.texto}
+          href="/onboarding/pendencias"
+        />
+        <CartaoKpi rotulo="Participação na integração" valor={pct(ob.participacaoIntegracao, 0)} detalhe={`${ob.admitidosComIntegracao} admitido(s) com encontro previsto`} />
+        <CartaoKpi rotulo="Adesão média às ações" valor={pct(em.adesaoMedia, 0)} detalhe={`Custo por participante: ${reais(em.custoPorParticipante)}`} />
+        <CartaoKpi
+          rotulo="Satisfação com as ações (1–5)"
+          valor={num(em.satisfacaoMedia, 1)}
+          detalhe={`Orçamento: ${reais(em.realizado)} de ${reais(em.previsto)}`}
+          status={avaliar(em.satisfacaoMedia, metas.satisfacao_acoes, "maior", 0.3)?.status}
+          statusTexto={avaliar(em.satisfacaoMedia, metas.satisfacao_acoes, "maior", 0.3)?.texto}
+        />
+      </div>
+
+      {/* Gráficos de pesquisa */}
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <section className="cartao p-5">
           <h2 className="mb-1 font-semibold text-marinho">Motivos de saída</h2>
-          <p className="mb-4 text-xs text-texto-2">Motivo principal declarado na pesquisa</p>
+          <p className="mb-4 text-xs text-texto-2">Motivo principal declarado na pesquisa de desligamento</p>
           {pesquisa.suficiente && pesquisa.motivos ? (
-            <GraficoBarrasH
-              dados={Object.entries(pesquisa.motivos)
-                .map(([k, v]) => ({ rotulo: MOTIVOS_SAIDA[k] ?? k, valor: v }))
-                .sort((a, b) => b.valor - a.valor)}
-            />
-          ) : (
-            <MinimoRespostas n={pesquisa.respostas} />
-          )}
+            <GraficoBarrasH dados={Object.entries(pesquisa.motivos).map(([k, v]) => ({ rotulo: MOTIVOS_SAIDA[k] ?? k, valor: v })).sort((a, b) => b.valor - a.valor)} />
+          ) : <MinimoRespostas n={pesquisa.respostas} />}
         </section>
-
         <section className="cartao p-5">
-          <h2 className="mb-1 font-semibold text-marinho">Nota média por dimensão</h2>
+          <h2 className="mb-1 font-semibold text-marinho">Notas por dimensão — desligamento</h2>
           <p className="mb-4 text-xs text-texto-2">Escala de 1 a 5 — onde a experiência falha</p>
           {pesquisa.suficiente && pesquisa.notas ? (
-            <GraficoBarrasH
-              maximo={5}
-              casas={1}
-              dados={Object.entries(DIMENSOES)
-                .map(([k, rot]) => ({ rotulo: rot, valor: Number(pesquisa.notas![k]) }))
-                .sort((a, b) => a.valor - b.valor)}
-            />
-          ) : (
-            <MinimoRespostas n={pesquisa.respostas} />
-          )}
+            <GraficoBarrasH maximo={5} casas={1} dados={Object.entries(DIMENSOES).map(([k, rot]) => ({ rotulo: rot, valor: Number(pesquisa.notas![k]) })).sort((a, b) => a.valor - b.valor)} />
+          ) : <MinimoRespostas n={pesquisa.respostas} />}
         </section>
-
+        <section className="cartao p-5">
+          <h2 className="mb-1 font-semibold text-marinho">Notas por dimensão — onboarding</h2>
+          <p className="mb-4 text-xs text-texto-2">{c.notasOb ? `Pesquisa de ${c.notasOb.marco} dias · escala de 1 a 5` : "Escala de 1 a 5"}</p>
+          {c.notasOb ? (
+            <GraficoBarrasH maximo={5} casas={1} dados={Object.entries(DIMENSOES_ONBOARDING).map(([k, rot]) => ({ rotulo: rot, valor: Number(c.notasOb!.notas[k]) })).sort((a, b) => a.valor - b.valor)} />
+          ) : <MinimoRespostas n={c.respostasOb} />}
+        </section>
         <section className="cartao p-5">
           <h2 className="mb-1 font-semibold text-marinho">Desligamentos por tipo</h2>
           <p className="mb-4 text-xs text-texto-2">Informado pelo RH no registro</p>
           {r.desligamentos ? (
-            <GraficoBarrasH
-              dados={Object.entries(r.porTipo)
-                .map(([k, v]) => ({ rotulo: TIPOS_DESLIGAMENTO[k] ?? k, valor: v }))
-                .sort((a, b) => b.valor - a.valor)}
-            />
-          ) : (
-            <p className="text-sm text-texto-2">Nenhum desligamento no período.</p>
-          )}
-        </section>
-
-        <section className="cartao p-5">
-          <h2 className="mb-1 font-semibold text-marinho">Voltaria a trabalhar aqui?</h2>
-          <p className="mb-4 text-xs text-texto-2">Respostas da pesquisa de desligamento</p>
-          {pesquisa.suficiente && pesquisa.voltaria ? (
-            <GraficoBarrasH
-              dados={[
-                { rotulo: "Sim", valor: pesquisa.voltaria.sim },
-                { rotulo: "Talvez", valor: pesquisa.voltaria.talvez },
-                { rotulo: "Não", valor: pesquisa.voltaria.nao },
-              ]}
-            />
-          ) : (
-            <MinimoRespostas n={pesquisa.respostas} />
-          )}
+            <GraficoBarrasH dados={Object.entries(r.porTipo).map(([k, v]) => ({ rotulo: TIPOS_DESLIGAMENTO[k] ?? k, valor: v })).sort((a, b) => b.valor - a.valor)} />
+          ) : <p className="text-sm text-texto-2">Nenhum desligamento no período.</p>}
         </section>
       </div>
     </>

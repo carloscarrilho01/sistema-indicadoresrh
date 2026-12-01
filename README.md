@@ -47,6 +47,25 @@ Stack: Next.js 16 (App Router) + Supabase (Postgres, Auth, RLS) + Tailwind 4 + R
 | Indicadores: em andamento, conclusão no prazo, atrasadas por responsável, satisfação 30/60/90, participação na integração, retenção 90 dias | ✅ |
 | Painel principal: bloco "Integração" e alerta de tarefas atrasadas | ✅ |
 
+## Status — Fase 4: Endomarketing + painel consolidado + relatórios
+
+| Item do PRD | Situação |
+| --- | --- |
+| RF-EM01 Calendário em visão mês, ano e lista, com filtro por categoria e status | ✅ |
+| RF-EM02 Ação com título, data, categoria, público, responsável, canal, orçamento previsto e realizado | ✅ (público-alvo automático pelos ativos) |
+| RF-EM03 Biblioteca de 25 datas comemorativas (incl. Dia das Mães/Pais e campanhas do mês) + datas próprias | ✅ |
+| RF-EM04 Aniversariantes e tempo de casa do mês | ✅ |
+| RF-EM05 Status e lembrete X dias antes | ✅ (no calendário, na ação e no painel) |
+| RF-EM06 Participantes + pesquisa rápida pós-ação (nota 1–5 + comentário) por link | ✅ |
+| RF-EM07 Fotos e materiais da ação | ✅ (Storage privado, links temporários) |
+| Indicadores: realizadas vs planejadas, adesão, satisfação, orçamento, custo por participante, ações por categoria | ✅ |
+| RF-DB01 Filtros por período, área e empresa | ✅ |
+| RF-DB02 Metas configuráveis por indicador, status com cor + ícone + texto | ✅ (Empresas → Metas) |
+| RF-DB03 Clique no indicador abre a lista de registros | ✅ (cartões com link) |
+| RF-DB04 Relatório mensal em PDF com identidade visual | ✅ (`/relatorio` → "Baixar PDF") |
+| Exportação Excel (resumo + turnover + colaboradores, desligamentos, vagas, candidatos, onboarding, endomarketing) | ✅ (`/exportar`, registrada no log LGPD) |
+| Próximos 30 dias e alertas consolidados | ✅ |
+
 ## Como rodar
 
 1. **Criar o projeto no Supabase** (supabase.com → New project, região *South America (São Paulo)*).

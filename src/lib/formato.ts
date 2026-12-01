@@ -122,6 +122,36 @@ export const DIMENSOES_ONBOARDING: Record<string, string> = {
   pertencimento: "Sente-se parte da equipe",
 };
 
+export const CATEGORIAS_ACAO: Record<string, string> = {
+  datas_comemorativas: "Datas comemorativas",
+  saude_bem_estar: "Saúde e bem-estar",
+  reconhecimento: "Reconhecimento",
+  integracao_cultura: "Integração e cultura",
+  comunicacao_interna: "Comunicação interna",
+  desenvolvimento: "Desenvolvimento",
+  diversidade_inclusao: "Diversidade e inclusão",
+};
+
+export const STATUS_ACAO: Record<string, string> = {
+  planejada: "Planejada",
+  em_preparacao: "Em preparação",
+  realizada: "Realizada",
+  cancelada: "Cancelada",
+};
+
+export const CANAIS: Record<string, string> = {
+  presencial: "Presencial",
+  email: "E-mail",
+  whatsapp: "WhatsApp",
+  mural: "Mural",
+  online: "Online",
+};
+
+export const MESES_LONGOS = [
+  "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+  "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+];
+
 export const PAPEIS: Record<string, string> = {
   admin: "Admin talent.rh",
   rh: "RH",

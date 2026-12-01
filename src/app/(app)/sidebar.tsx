@@ -27,15 +27,12 @@ const ITENS: Item[] = [
   { href: "/", rotulo: "Painel", Icone: LayoutDashboard },
   { href: "/vagas", rotulo: "R&S — vagas", Icone: Briefcase },
   { href: "/onboarding", rotulo: "Onboarding", Icone: Sprout },
+  { href: "/endomarketing", rotulo: "Endomarketing", Icone: PartyPopper },
   { href: "/desligamentos", rotulo: "Desligamentos", Icone: UserMinus, soEdicao: true },
   { href: "/colaboradores", rotulo: "Colaboradores", Icone: Users },
   { href: "/headcount", rotulo: "Headcount mensal", Icone: CalendarRange, soEdicao: true },
   { href: "/cadastros", rotulo: "Áreas e cargos", Icone: FolderTree, soEdicao: true },
   { href: "/empresas", rotulo: "Empresas e usuários", Icone: Building2, soEdicao: true },
-];
-
-const EM_BREVE = [
-  { rotulo: "Endomarketing", Icone: PartyPopper },
 ];
 
 export function Sidebar(props: {
@@ -111,16 +108,6 @@ export function Sidebar(props: {
             ))}
           </ul>
 
-          <p className="mt-6 mb-1 px-3 text-xs text-nevoa/70">Próximas fases</p>
-          <ul className="space-y-0.5">
-            {EM_BREVE.map(({ rotulo, Icone }) => (
-              <li key={rotulo} className="flex items-center gap-3 px-3 py-2 text-sm text-nevoa/60">
-                <Icone aria-hidden className="size-4" />
-                {rotulo}
-                <span className="ml-auto rounded bg-ardosia/40 px-1.5 text-[10px] uppercase">em breve</span>
-              </li>
-            ))}
-          </ul>
         </nav>
 
         <div className="border-t border-ardosia/60 px-5 py-4">

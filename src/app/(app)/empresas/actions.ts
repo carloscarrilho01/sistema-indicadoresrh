@@ -7,6 +7,7 @@ import { getContexto, exigirEdicao, COOKIE_EMPRESA } from "@/lib/contexto";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Resultado } from "@/components/form-acao";
+import { METAS_PADRAO, ROTULOS_METAS } from "@/lib/metas";
 
 function numero(v: FormDataEntryValue | null) {
   const s = String(v ?? "").replace(",", ".").trim();
@@ -60,6 +61,24 @@ export async function salvarConfigEmpresa(_p: Resultado, fd: FormData): Promise<
   if (error) return { erro: error.message };
   revalidatePath("/", "layout");
   return { ok: "Configurações salvas." };
+}
+
+/** RF-DB02: metas por indicador (ficam em empresas.config.metas). */
+export async function salvarMetas(_p: Resultado, fd: FormData): Promise<Resultado> {
+  const ctx = await exigirEdicao();
+  const supabase = await createClient();
+  const { data: emp } = await supabase.from("empresas").select("config").eq("id", ctx.empresa.id).single();
+  const metas: Record<string, number> = {};
+  for (const k of Object.keys(METAS_PADRAO)) {
+    const v = numero(fd.get(k));
+    if (Number.isNaN(v)) return { erro: `Valor inválido em "${ROTULOS_METAS[k as keyof typeof ROTULOS_METAS].rotulo}".` };
+    if (v !== null) metas[k] = v;
+  }
+  const config = { ...((emp?.config as Record<string, unknown>) ?? {}), metas };
+  const { error } = await supabase.from("empresas").update({ config }).eq("id", ctx.empresa.id);
+  if (error) return { erro: error.message };
+  revalidatePath("/", "layout");
+  return { ok: "Metas salvas. O painel já usa os novos valores." };
 }
 
 export async function adicionarUsuario(_p: Resultado, fd: FormData): Promise<Resultado> {

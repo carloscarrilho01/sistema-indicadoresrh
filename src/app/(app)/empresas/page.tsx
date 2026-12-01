@@ -5,7 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { Cabecalho, Aviso } from "@/components/ui";
 import { FormAcao, BotaoAcao } from "@/components/form-acao";
 import { PAPEIS } from "@/lib/formato";
-import { criarEmpresa, salvarConfigEmpresa, adicionarUsuario, removerUsuario } from "./actions";
+import { criarEmpresa, salvarConfigEmpresa, adicionarUsuario, removerUsuario, salvarMetas } from "./actions";
+import { lerMetas, ROTULOS_METAS } from "@/lib/metas";
 
 export const metadata: Metadata = { title: "Empresas e usuários" };
 
@@ -19,7 +20,7 @@ export default async function EmpresasPage() {
     ? await Promise.all([
         supabase
           .from("empresas")
-          .select("id, nome, cnpj, meta_turnover, validade_pesquisa_dias, pesquisa_anonima_padrao")
+          .select("id, nome, cnpj, meta_turnover, validade_pesquisa_dias, pesquisa_anonima_padrao, config")
           .eq("id", eid)
           .single(),
         supabase
@@ -92,6 +93,31 @@ export default async function EmpresasPage() {
           </section>
         )}
       </div>
+
+      {empresa && (
+        <section className="cartao mt-6 p-5">
+          <h2 className="mb-1 font-semibold text-marinho">Metas dos indicadores</h2>
+          <p className="mb-4 text-sm text-texto-2">
+            Definem o status (cor + ícone + texto) no painel. Campo vazio volta ao padrão sugerido. A meta de turnover fica nas configurações acima.
+          </p>
+          <FormAcao action={salvarMetas} limparAoSalvar={false} botao="Salvar metas">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {(Object.keys(ROTULOS_METAS) as (keyof typeof ROTULOS_METAS)[]).map((k) => {
+                const atual = lerMetas(null, empresa.config)[k];
+                return (
+                  <div key={k}>
+                    <label className="rotulo" htmlFor={`meta-${k}`}>{ROTULOS_METAS[k].rotulo}</label>
+                    <div className="flex items-center gap-2">
+                      <input id={`meta-${k}`} name={k} inputMode="decimal" defaultValue={atual} className="campo" />
+                      <span className="w-14 text-xs text-texto-2">{ROTULOS_METAS[k].unidade}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </FormAcao>
+        </section>
+      )}
 
       {empresa && (
         <section className="cartao mt-6 p-5">

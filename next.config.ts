@@ -5,6 +5,11 @@ const nextConfig: NextConfig = {
   // sob demanda em vez de usar Cache Components / pré-renderização parcial.
   cacheComponents: false,
   partialPrefetching: false,
+  experimental: {
+    // Upload de fotos/materiais das ações de endomarketing (até ~25 MB por envio)
+    serverActions: { bodySizeLimit: "26mb" },
+    proxyClientMaxBodySize: "26mb",
+  },
   turbopack: {
     rules: {
       "*.css": {

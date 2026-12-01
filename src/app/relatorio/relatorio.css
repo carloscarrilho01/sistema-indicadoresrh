@@ -1,0 +1,58 @@
+/* Relatório mensal: páginas A4 na tela e na impressão */
+.relatorio .pagina {
+  width: 210mm;
+  min-height: 297mm;
+  margin: 16px auto;
+  padding: 16mm 15mm;
+  background: var(--color-superficie);
+  box-shadow: 0 1px 4px rgb(14 22 38 / 0.12);
+  box-sizing: border-box;
+}
+
+.relatorio .pagina.capa {
+  background: var(--color-marinho);
+  height: 297mm;
+  padding: 22mm 18mm;
+}
+
+@media screen and (max-width: 860px) {
+  .relatorio .pagina {
+    width: auto;
+    min-height: 0;
+    margin: 12px;
+    padding: 20px 16px;
+  }
+  .relatorio .pagina.capa {
+    height: auto;
+    min-height: 70vh;
+  }
+}
+
+@page {
+  size: A4;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body,
+  .relatorio {
+    background: #fff !important;
+  }
+  .relatorio * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .relatorio .pagina {
+    margin: 0;
+    box-shadow: none;
+    break-after: page;
+    overflow: hidden;
+  }
+  .relatorio .pagina:last-child {
+    break-after: auto;
+  }
+  .relatorio .recharts-tooltip-wrapper {
+    display: none !important;
+  }
+}
