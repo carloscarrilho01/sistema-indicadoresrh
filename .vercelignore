@@ -1,0 +1,9 @@
+# Nunca enviar credenciais locais para a Vercel (as variáveis são configuradas no projeto)
+.env
+.env.*
+!.env.example
+node_modules
+.next
+supabase
+scripts
+*.log
