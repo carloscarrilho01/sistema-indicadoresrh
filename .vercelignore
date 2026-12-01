@@ -2,8 +2,9 @@
 .env
 .env.*
 !.env.example
-node_modules
-.next
-supabase
-scripts
+# Regras com "/" no início valem só para a raiz (sem a barra, "supabase" removeria src/lib/supabase)
+/node_modules
+/.next
+/supabase
+/scripts
 *.log
