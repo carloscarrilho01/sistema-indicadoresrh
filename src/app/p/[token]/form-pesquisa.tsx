@@ -6,7 +6,7 @@ import { Aviso } from "@/components/ui";
 import { MOTIVOS_SAIDA, DIMENSOES } from "@/lib/formato";
 import { enviarPesquisa, type EstadoPesquisa } from "./actions";
 
-function Escala({ nome, de, ate, rotuloMin, rotuloMax }: { nome: string; de: number; ate: number; rotuloMin: string; rotuloMax: string }) {
+export function Escala({ nome, de, ate, rotuloMin, rotuloMax }: { nome: string; de: number; ate: number; rotuloMin: string; rotuloMax: string }) {
   const valores = Array.from({ length: ate - de + 1 }, (_, i) => de + i);
   return (
     <div>

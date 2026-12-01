@@ -26,6 +26,7 @@ type Item = { href: string; rotulo: string; Icone: typeof Users; soEdicao?: bool
 const ITENS: Item[] = [
   { href: "/", rotulo: "Painel", Icone: LayoutDashboard },
   { href: "/vagas", rotulo: "R&S — vagas", Icone: Briefcase },
+  { href: "/onboarding", rotulo: "Onboarding", Icone: Sprout },
   { href: "/desligamentos", rotulo: "Desligamentos", Icone: UserMinus, soEdicao: true },
   { href: "/colaboradores", rotulo: "Colaboradores", Icone: Users },
   { href: "/headcount", rotulo: "Headcount mensal", Icone: CalendarRange, soEdicao: true },
@@ -34,7 +35,6 @@ const ITENS: Item[] = [
 ];
 
 const EM_BREVE = [
-  { rotulo: "Onboarding", Icone: Sprout },
   { rotulo: "Endomarketing", Icone: PartyPopper },
 ];
 

@@ -35,6 +35,18 @@ Stack: Next.js 16 (App Router) + Supabase (Postgres, Auth, RLS) + Tailwind 4 + R
 | LGPD: anonimização de candidatos não contratados após 12 meses (configurável) | ✅ (pg_cron diário) |
 | Gestor comentar nas vagas | ⏳ próxima iteração |
 
+## Status — Fase 3: Onboarding
+
+| Item do PRD | Situação |
+| --- | --- |
+| RF-ON01 Contratado no R&S entra automaticamente; início manual também disponível | ✅ |
+| RF-ON02 Modelo de trilha (padrão do PRD, por empresa e por cargo) com responsável, prazo relativo à admissão e status | ✅ |
+| RF-ON03 "Minhas pendências" para RH, gestor e sócio, com tarefas atrasadas destacadas | ✅ (gestor conclui as tarefas do próprio time) |
+| RF-ON04 Pesquisas de 30/60/90 dias por link, liberadas na data do marco | ✅ (lista "Pesquisas para enviar"; envio é manual por e-mail/WhatsApp) |
+| RF-ON05 Participação no encontro de integração | ✅ (tarefa do tipo "integração") |
+| Indicadores: em andamento, conclusão no prazo, atrasadas por responsável, satisfação 30/60/90, participação na integração, retenção 90 dias | ✅ |
+| Painel principal: bloco "Integração" e alerta de tarefas atrasadas | ✅ |
+
 ## Como rodar
 
 1. **Criar o projeto no Supabase** (supabase.com → New project, região *South America (São Paulo)*).

@@ -233,6 +233,9 @@ export async function contratarCandidato(candidatoId: string, dataAdmissao: stri
     .eq("id", candidatoId);
   if (e2) return { erro: e2.message };
 
+  // RF-ON01: contratado entra direto na trilha de onboarding
+  await supabase.rpc("iniciar_onboarding", { p_colaborador: colab.id, p_modelo: null });
+
   const { count } = await supabase
     .from("candidatos")
     .select("id", { count: "exact", head: true })
@@ -248,6 +251,7 @@ export async function contratarCandidato(candidatoId: string, dataAdmissao: stri
   revalidatePath(`/vagas/${vaga.id}`);
   revalidatePath("/vagas");
   revalidatePath("/colaboradores");
+  revalidatePath("/onboarding");
   revalidatePath("/");
   return { vagaFechada };
 }

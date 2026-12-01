@@ -6,6 +6,8 @@ import { Cabecalho, CartaoKpi, Aviso, SeloStatus, type Status } from "@/componen
 import { calcularTurnover } from "@/lib/indicadores/turnover";
 import { calcularRS } from "@/lib/indicadores/rs";
 import { lerPeriodo } from "@/lib/periodo";
+import { calcularOnboarding, type PesquisaOB } from "@/lib/indicadores/onboarding";
+import { RESPONSAVEIS } from "@/lib/formato";
 import { pct, num, mesCurto, MOTIVOS_SAIDA, DIMENSOES, TIPOS_DESLIGAMENTO } from "@/lib/formato";
 import { situacaoPesquisa } from "./desligamentos/selo-pesquisa";
 import { GraficoTurnover, GraficoBarrasH } from "./graficos";
@@ -41,7 +43,10 @@ export default async function PainelPage({ searchParams }: PageProps<"/">) {
   let qVagas = supabase.from("vagas").select("id, titulo, status, data_abertura, prazo, data_fechamento, custo, area_id").eq("empresa_id", eid);
   if (area) qVagas = qVagas.eq("area_id", area);
 
-  const [{ data: colabs }, { data: desls }, { data: hcs }, { data: areas }, { data: pesq }, convRes, { data: vagas }, { data: cands }, { data: etapas }] = await Promise.all([
+  const [
+    { data: colabs }, { data: desls }, { data: hcs }, { data: areas }, { data: pesq }, convRes,
+    { data: vagas }, { data: cands }, { data: etapas }, { data: obs }, { data: obTarefas }, { data: pesqOb },
+  ] = await Promise.all([
     supabase.from("colaboradores").select("id, area_id, data_admissao, data_desligamento").eq("empresa_id", eid).limit(5000),
     supabase.from("desligamentos").select("colaborador_id, tipo, data_desligamento").eq("empresa_id", eid).limit(5000),
     supabase.from("headcount_mensal").select("area_id, mes, quantidade").eq("empresa_id", eid).gte("mes", meses[0]),
@@ -65,6 +70,9 @@ export default async function PainelPage({ searchParams }: PageProps<"/">) {
       .eq("empresa_id", eid)
       .limit(10000),
     supabase.from("etapas_funil").select("id, nome, ordem, tipo").eq("empresa_id", eid),
+    supabase.from("onboardings").select("id, status, data_admissao, colaboradores(area_id)").eq("empresa_id", eid).limit(2000),
+    supabase.from("onboarding_tarefas").select("onboarding_id, responsavel, tipo, prazo, status, concluida_em").eq("empresa_id", eid).limit(20000),
+    supabase.rpc("indicadores_pesquisa_onboarding", { p_empresa: eid, p_inicio: inicio, p_fim: fim, p_area: area }),
   ]);
 
   const hoje = new Date().toISOString().slice(0, 10);
@@ -87,6 +95,17 @@ export default async function PainelPage({ searchParams }: PageProps<"/">) {
     (v) => (v.status === "aberta" || v.status === "em_andamento") && v.prazo && v.prazo < new Date().toISOString().slice(0, 10),
   );
   const pesquisa = (pesq ?? { respostas: 0, suficiente: false }) as Pesquisa;
+
+  // Onboarding
+  const obsArea = ((obs ?? []) as unknown as { id: string; status: string; data_admissao: string; colaboradores: { area_id: string | null } | null }[])
+    .filter((o) => !area || o.colaboradores?.area_id === area);
+  const ob = calcularOnboarding(obsArea, obTarefas ?? [], inicio, fim, new Date().toISOString().slice(0, 10));
+  const pOb = (pesqOb ?? {}) as Partial<PesquisaOB>;
+  const marcosOk = (["30", "60", "90"] as const).map((m) => pOb[m]).filter((x) => x?.suficiente);
+  const satisfacaoOb = marcosOk.length
+    ? marcosOk.reduce((s, x) => s + x!.media! * x!.respostas, 0) / marcosOk.reduce((s, x) => s + x!.respostas, 0)
+    : null;
+  const respostasOb = (["30", "60", "90"] as const).reduce((s, m) => s + (pOb[m]?.respostas ?? 0), 0);
   const meta = ctx.empresa.meta_turnover !== null ? Number(ctx.empresa.meta_turnover) : null;
 
   const atual = r.meses[r.meses.length - 1];
@@ -151,8 +170,15 @@ export default async function PainelPage({ searchParams }: PageProps<"/">) {
       </form>
 
       {/* Alertas */}
-      {(areasAcima.length > 0 || paraLembrar.length > 0 || vagasForaSla.length > 0) && (
+      {(areasAcima.length > 0 || paraLembrar.length > 0 || vagasForaSla.length > 0 || ob.totalAtrasadas > 0) && (
         <div className="mb-6 space-y-2">
+          {ob.totalAtrasadas > 0 && (
+            <Aviso tipo="erro">
+              {ob.totalAtrasadas} tarefa(s) de onboarding atrasada(s) (
+              {Object.entries(ob.atrasadasPorResponsavel).map(([k, v]) => `${RESPONSAVEIS[k]} ${v}`).join(" · ")}).{" "}
+              <Link href="/onboarding/pendencias" className="font-medium underline">Ver pendências</Link>
+            </Aviso>
+          )}
           {vagasForaSla.length > 0 && (
             <Aviso tipo="erro">
               {vagasForaSla.length} vaga(s) fora do prazo combinado:{" "}
@@ -202,6 +228,32 @@ export default async function PainelPage({ searchParams }: PageProps<"/">) {
           detalhe={rs.contratadosAvaliaveis90 ? `${rs.contratadosAvaliaveis90} contratado(s) com 90+ dias` : "Sem contratados com 90+ dias no período"}
           status={rs.retencao90 === null ? undefined : rs.retencao90 >= 90 ? "ok" : rs.retencao90 >= 75 ? "atencao" : "critico"}
           statusTexto={rs.retencao90 === null ? undefined : rs.retencao90 >= 90 ? "Boa contratação" : rs.retencao90 >= 75 ? "Atenção" : "Crítico"}
+        />
+      </div>
+
+      {/* KPIs — Integração */}
+      <h2 className="mb-3 text-sm font-semibold tracking-wide text-texto-2 uppercase">Integração</h2>
+      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <CartaoKpi
+          rotulo="Satisfação do onboarding (1–5)"
+          valor={satisfacaoOb === null ? "—" : num(satisfacaoOb, 1)}
+          detalhe={satisfacaoOb === null ? `${respostasOb} resposta(s) — mínimo 3 por marco` : `média das pesquisas 30/60/90 · ${respostasOb} respostas`}
+          status={satisfacaoOb === null ? undefined : satisfacaoOb >= 4 ? "ok" : satisfacaoOb >= 3 ? "atencao" : "critico"}
+          statusTexto={satisfacaoOb === null ? undefined : satisfacaoOb >= 4 ? "Boa experiência" : satisfacaoOb >= 3 ? "Atenção" : "Crítico"}
+          href="/onboarding"
+        />
+        <CartaoKpi
+          rotulo="Tarefas de onboarding no prazo"
+          valor={pct(ob.noPrazo, 0)}
+          detalhe={`${ob.emAndamento} onboarding(s) em andamento`}
+          status={ob.noPrazo === null ? undefined : ob.noPrazo >= 85 ? "ok" : ob.noPrazo >= 70 ? "atencao" : "critico"}
+          statusTexto={ob.noPrazo === null ? undefined : ob.noPrazo >= 85 ? "Processo em dia" : ob.noPrazo >= 70 ? "Atenção" : "Processo travando"}
+          href="/onboarding/pendencias"
+        />
+        <CartaoKpi
+          rotulo="Participação na integração"
+          valor={pct(ob.participacaoIntegracao, 0)}
+          detalhe={ob.admitidosComIntegracao ? `${ob.admitidosComIntegracao} admitido(s) com encontro previsto` : "Nenhum encontro previsto no período"}
         />
       </div>
 

@@ -198,7 +198,7 @@ export function Kanban({ etapas, candidatos, podeEditar }: { etapas: Etapa[]; ca
                   setDialogo(null);
                   setMsg({
                     tipo: "ok",
-                    texto: `${dialogo.cand.nome} contratado(a) e incluído(a) no cadastro de colaboradores.${r.vagaFechada ? " Todas as posições foram preenchidas: a vaga foi fechada." : ""}`,
+                    texto: `${dialogo.cand.nome} contratado(a): incluído(a) no cadastro de colaboradores e na trilha de onboarding.${r.vagaFechada ? " Todas as posições foram preenchidas: a vaga foi fechada." : ""}`,
                   });
                 })
               }
@@ -247,7 +247,7 @@ function FormContratar({ enviar, pendente }: { enviar: (data: string) => void; p
     <form onSubmit={(e) => { e.preventDefault(); enviar(data); }}>
       <label className="rotulo" htmlFor="admissao">Data de admissão</label>
       <input id="admissao" type="date" required autoFocus value={data} onChange={(e) => setData(e.target.value)} className="campo" />
-      <p className="mt-2 text-xs text-texto-2">O colaborador será criado automaticamente com cargo, área e gestor da vaga.</p>
+      <p className="mt-2 text-xs text-texto-2">O colaborador será criado com cargo, área e gestor da vaga e entrará automaticamente na trilha de onboarding.</p>
       <button disabled={pendente} className="btn-primario mt-4 w-full">{pendente ? "Contratando…" : "Confirmar contratação"}</button>
     </form>
   );

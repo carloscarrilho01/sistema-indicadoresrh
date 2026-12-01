@@ -97,6 +97,31 @@ export const ORIGENS: Record<string, string> = {
   outro: "Outro",
 };
 
+export const FASES_ONBOARDING: Record<string, string> = {
+  pre_admissao: "Pré-admissão",
+  dia_1: "Dia 1",
+  semana_1: "Semana 1",
+  d30: "30 dias",
+  d60: "60 dias",
+  d90: "90 dias",
+};
+
+export const RESPONSAVEIS: Record<string, string> = {
+  rh: "RH",
+  gestor: "Gestor",
+  ti: "TI",
+  socios: "Sócios",
+  colaborador: "Colaborador",
+};
+
+export const DIMENSOES_ONBOARDING: Record<string, string> = {
+  clareza: "Clareza do papel",
+  apoio_gestor: "Apoio do gestor",
+  acolhimento: "Acolhimento do time",
+  ferramentas: "Ferramentas e acessos prontos",
+  pertencimento: "Sente-se parte da equipe",
+};
+
 export const PAPEIS: Record<string, string> = {
   admin: "Admin talent.rh",
   rh: "RH",
