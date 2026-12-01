@@ -68,6 +68,35 @@ export const DIMENSOES: Record<string, string> = {
   onboarding: "Onboarding recebido",
 };
 
+export const STATUS_VAGA: Record<string, string> = {
+  aberta: "Aberta",
+  em_andamento: "Em andamento",
+  pausada: "Pausada",
+  fechada: "Fechada",
+  cancelada: "Cancelada",
+};
+
+export const MOTIVO_VAGA: Record<string, string> = {
+  aumento_quadro: "Aumento de quadro",
+  substituicao: "Substituição",
+};
+
+export const TIPO_CONTRATO: Record<string, string> = {
+  clt: "CLT",
+  pj: "PJ",
+  estagio: "Estágio",
+  temporario: "Temporário",
+};
+
+export const ORIGENS: Record<string, string> = {
+  indicacao: "Indicação",
+  linkedin: "LinkedIn",
+  site: "Site",
+  banco_talentos: "Banco de talentos",
+  parceiro: "Parceiro",
+  outro: "Outro",
+};
+
 export const PAPEIS: Record<string, string> = {
   admin: "Admin talent.rh",
   rh: "RH",

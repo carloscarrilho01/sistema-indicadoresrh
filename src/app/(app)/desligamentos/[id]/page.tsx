@@ -19,7 +19,7 @@ export default async function DesligamentoPage({ params }: PageProps<"/desligame
   const ctx = await exigirEdicao();
   const supabase = await createClient();
 
-  const [{ data: d }, { data: conv }, { data: entrevista }, { data: resposta }] = await Promise.all([
+  const [{ data: d }, { data: conv }, { data: entrevista }, { data: resposta }, { data: vagaSubst }] = await Promise.all([
     supabase
       .from("desligamentos")
       .select("id, tipo, data_desligamento, motivo_rh, colaborador_id, colaboradores(nome, email, data_admissao, gestor_nome, areas(nome), cargos(nome))")
@@ -29,6 +29,7 @@ export default async function DesligamentoPage({ params }: PageProps<"/desligame
     supabase.from("convites_desligamento").select("token, anonima, expira_em, enviado_em, respondido_em, lembrete_enviado_em").eq("desligamento_id", id).maybeSingle(),
     supabase.from("entrevistas_desligamento").select("notas").eq("desligamento_id", id).maybeSingle(),
     supabase.from("respostas_desligamento").select("*").eq("desligamento_id", id).maybeSingle(),
+    supabase.from("vagas").select("id, status").eq("desligamento_id", id).limit(1).maybeSingle(),
   ]);
   if (!d) notFound();
 
@@ -63,7 +64,11 @@ export default async function DesligamentoPage({ params }: PageProps<"/desligame
         descricao={`${c.cargos?.nome ?? "Sem cargo"} · ${c.areas?.nome ?? "Sem área"} · ${meses} meses de casa`}
         acoes={
           <>
-            <button disabled className="btn-secundario" title="Disponível na Fase 2 (R&S)">Abrir vaga de substituição</button>
+            {vagaSubst ? (
+              <Link href={`/vagas/${vagaSubst.id}`} className="btn-secundario">Ver vaga de substituição</Link>
+            ) : (
+              <Link href={`/vagas/nova?desligamento=${d.id}`} className="btn-primario">Abrir vaga de substituição</Link>
+            )}
             <Link href="/desligamentos" className="btn-secundario">Voltar</Link>
           </>
         }

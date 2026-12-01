@@ -3,7 +3,9 @@ import Link from "next/link";
 import { exigirEmpresa } from "@/lib/contexto";
 import { createClient } from "@/lib/supabase/server";
 import { Cabecalho, CartaoKpi, Aviso, SeloStatus, type Status } from "@/components/ui";
-import { calcularTurnover, listaMeses } from "@/lib/indicadores/turnover";
+import { calcularTurnover } from "@/lib/indicadores/turnover";
+import { calcularRS } from "@/lib/indicadores/rs";
+import { lerPeriodo } from "@/lib/periodo";
 import { pct, num, mesCurto, MOTIVOS_SAIDA, DIMENSOES, TIPOS_DESLIGAMENTO } from "@/lib/formato";
 import { situacaoPesquisa } from "./desligamentos/selo-pesquisa";
 import { GraficoTurnover, GraficoBarrasH } from "./graficos";
@@ -26,31 +28,20 @@ function statusMeta(valor: number | null, meta: number | null): Status {
   return "critico";
 }
 
-function mesHoje() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
-function mesesAntes(aaaamm: string, n: number) {
-  const [a, m] = aaaamm.split("-").map(Number);
-  const d = new Date(Date.UTC(a, m - 1 - n, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
 export default async function PainelPage({ searchParams }: PageProps<"/">) {
   const ctx = await exigirEmpresa();
   const sp = await searchParams;
-  const valido = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}$/.test(v);
-  const ate = valido(sp.ate) ? (sp.ate as string) : mesHoje();
-  let de = valido(sp.de) ? (sp.de as string) : mesesAntes(ate, 11);
-  if (de > ate) de = mesesAntes(ate, 11);
+  const { de, ate, meses, inicio, fim } = lerPeriodo(sp);
   // Gestor vê só a própria área
   const area = ctx.areaGestor ?? (typeof sp.area === "string" && sp.area ? sp.area : null);
 
-  const meses = listaMeses(`${de}-01`, `${ate}-01`);
   const supabase = await createClient();
   const eid = ctx.empresa.id;
 
-  const [{ data: colabs }, { data: desls }, { data: hcs }, { data: areas }, { data: pesq }, convRes] = await Promise.all([
+  let qVagas = supabase.from("vagas").select("id, titulo, status, data_abertura, prazo, data_fechamento, custo, area_id").eq("empresa_id", eid);
+  if (area) qVagas = qVagas.eq("area_id", area);
+
+  const [{ data: colabs }, { data: desls }, { data: hcs }, { data: areas }, { data: pesq }, convRes, { data: vagas }, { data: cands }, { data: etapas }] = await Promise.all([
     supabase.from("colaboradores").select("id, area_id, data_admissao, data_desligamento").eq("empresa_id", eid).limit(5000),
     supabase.from("desligamentos").select("colaborador_id, tipo, data_desligamento").eq("empresa_id", eid).limit(5000),
     supabase.from("headcount_mensal").select("area_id, mes, quantidade").eq("empresa_id", eid).gte("mes", meses[0]),
@@ -67,10 +58,34 @@ export default async function PainelPage({ searchParams }: PageProps<"/">) {
           .select("desligamento_id, expira_em, respondido_em, enviado_em, lembrete_enviado_em, desligamentos(data_desligamento, colaboradores(nome, area_id))")
           .eq("empresa_id", eid)
       : Promise.resolve({ data: null }),
+    qVagas.limit(2000),
+    supabase
+      .from("candidatos")
+      .select("vaga_id, origem, ordem_max, situacao, data_contratacao, colaborador_id, colaboradores(id, data_admissao, data_desligamento)")
+      .eq("empresa_id", eid)
+      .limit(10000),
+    supabase.from("etapas_funil").select("id, nome, ordem, tipo").eq("empresa_id", eid),
   ]);
 
   const hoje = new Date().toISOString().slice(0, 10);
   const r = calcularTurnover(colabs ?? [], desls ?? [], hcs ?? [], meses, area, hoje);
+  const vagaIds = new Set((vagas ?? []).map((v) => v.id));
+  const candsArea = (cands ?? []).filter((c) => vagaIds.has(c.vaga_id));
+  const rs = calcularRS(
+    (vagas ?? []).map((v) => ({ ...v, custo: v.custo === null ? null : Number(v.custo) })),
+    candsArea,
+    etapas ?? [],
+    candsArea.flatMap((c) => {
+      const col = c.colaboradores as unknown as { id: string; data_admissao: string; data_desligamento: string | null } | null;
+      return col ? [col] : [];
+    }),
+    inicio,
+    fim,
+    new Date().toISOString().slice(0, 10),
+  );
+  const vagasForaSla = (vagas ?? []).filter(
+    (v) => (v.status === "aberta" || v.status === "em_andamento") && v.prazo && v.prazo < new Date().toISOString().slice(0, 10),
+  );
   const pesquisa = (pesq ?? { respostas: 0, suficiente: false }) as Pesquisa;
   const meta = ctx.empresa.meta_turnover !== null ? Number(ctx.empresa.meta_turnover) : null;
 
@@ -82,7 +97,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/">) {
   type Conv = { desligamento_id: string; expira_em: string; respondido_em: string | null; enviado_em: string; lembrete_enviado_em: string | null; desligamentos: { data_desligamento: string; colaboradores: { nome: string; area_id: string | null } } };
   const convs = ((convRes.data ?? []) as unknown as Conv[]).filter((c) => {
     const d = c.desligamentos?.data_desligamento;
-    return d && d >= meses[0] && d <= `${ate}-31` && (!area || c.desligamentos.colaboradores?.area_id === area);
+    return d && d >= inicio && d <= fim && (!area || c.desligamentos.colaboradores?.area_id === area);
   });
   const taxaResposta = convs.length ? (convs.filter((c) => c.respondido_em).length / convs.length) * 100 : null;
   const paraLembrar = convs.filter((c) => situacaoPesquisa(c) === "lembrar");
@@ -136,8 +151,20 @@ export default async function PainelPage({ searchParams }: PageProps<"/">) {
       </form>
 
       {/* Alertas */}
-      {(areasAcima.length > 0 || paraLembrar.length > 0) && (
+      {(areasAcima.length > 0 || paraLembrar.length > 0 || vagasForaSla.length > 0) && (
         <div className="mb-6 space-y-2">
+          {vagasForaSla.length > 0 && (
+            <Aviso tipo="erro">
+              {vagasForaSla.length} vaga(s) fora do prazo combinado:{" "}
+              {vagasForaSla.slice(0, 3).map((v, i) => (
+                <span key={v.id}>
+                  {i > 0 && ", "}
+                  <Link href={`/vagas/${v.id}`} className="font-medium underline">{v.titulo}</Link>
+                </span>
+              ))}
+              {vagasForaSla.length > 3 && "…"}
+            </Aviso>
+          )}
           {areasAcima.map((a) => (
             <Aviso key={a.nome} tipo="erro">
               <b>{a.nome}</b>: turnover de {pct(a.to)} em {mesCurto(atual.mes)}, acima da meta de {pct(meta)}.
@@ -152,7 +179,34 @@ export default async function PainelPage({ searchParams }: PageProps<"/">) {
         </div>
       )}
 
-      {/* KPIs */}
+      {/* KPIs — Recrutamento */}
+      <h2 className="mb-3 text-sm font-semibold tracking-wide text-texto-2 uppercase">Contratação</h2>
+      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <CartaoKpi
+          rotulo="Vagas abertas"
+          valor={num(rs.vagasAbertas, 0)}
+          detalhe={`${rs.fechadasNoPeriodo} fechada(s) no período`}
+          status={rs.vagasAbertas ? (vagasForaSla.length ? "critico" : "ok") : undefined}
+          statusTexto={rs.vagasAbertas ? (vagasForaSla.length ? `${vagasForaSla.length} fora do prazo` : "Todas no prazo") : undefined}
+          href="/vagas"
+        />
+        <CartaoKpi
+          rotulo="Tempo médio de fechamento"
+          valor={rs.tempoMedioFechamento === null ? "—" : `${num(rs.tempoMedioFechamento, 0)} dias`}
+          detalhe={`Dentro do SLA: ${pct(rs.dentroSla, 0)}`}
+          href="/vagas?status=fechada"
+        />
+        <CartaoKpi
+          rotulo="Retenção 90 dias"
+          valor={pct(rs.retencao90, 0)}
+          detalhe={rs.contratadosAvaliaveis90 ? `${rs.contratadosAvaliaveis90} contratado(s) com 90+ dias` : "Sem contratados com 90+ dias no período"}
+          status={rs.retencao90 === null ? undefined : rs.retencao90 >= 90 ? "ok" : rs.retencao90 >= 75 ? "atencao" : "critico"}
+          statusTexto={rs.retencao90 === null ? undefined : rs.retencao90 >= 90 ? "Boa contratação" : rs.retencao90 >= 75 ? "Atenção" : "Crítico"}
+        />
+      </div>
+
+      {/* KPIs — Retenção */}
+      <h2 className="mb-3 text-sm font-semibold tracking-wide text-texto-2 uppercase">Retenção</h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <CartaoKpi
           rotulo={`Turnover — ${mesCurto(atual.mes)}`}

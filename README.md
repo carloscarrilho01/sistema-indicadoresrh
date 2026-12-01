@@ -17,8 +17,23 @@ Stack: Next.js 16 (App Router) + Supabase (Postgres, Auth, RLS) + Tailwind 4 + R
 | Indicadores: turnover, voluntário, precoce, motivos, notas por dimensão, eNPS, taxa de resposta, tempo de casa | ✅ |
 | Painel com filtros por período e área, metas com cor + ícone + texto | ✅ |
 | Notas da entrevista qualitativa visíveis só para RH; registro de acesso (LGPD) | ✅ |
-| "Abrir vaga de substituição" | ⏳ Fase 2 (R&S) |
 | Exportação PDF / Excel | ⏳ Fase 4 |
+
+## Status — Fase 2: R&S
+
+| Item do PRD | Situação |
+| --- | --- |
+| RF-RS01 Abrir vaga (cargo, área, gestor, motivo, tipo, faixa salarial, abertura, prazo, posições, custos) | ✅ |
+| RF-RS02 Status da vaga com histórico de mudanças e data | ✅ (gatilho no banco) |
+| RF-RS03 Candidatos com origem, kanban por etapas (arrastar e soltar + seletor para celular/teclado) | ✅ |
+| RF-RS04 Motivo de reprovação/desistência por etapa | ✅ |
+| RF-RS05 "Contratado" cria o colaborador automaticamente; vaga fecha ao preencher as posições | ✅ |
+| RF-RS06 Vaga de substituição vinculada ao desligamento (botão na ficha do desligamento) | ✅ |
+| RF-RS07 Alerta de vaga fora do SLA (lista de vagas e painel principal) | ✅ |
+| Etapas do funil editáveis por empresa (renomear, incluir, reordenar, excluir) | ✅ |
+| Indicadores: vagas abertas, tempo de fechamento, % SLA, conversão por etapa, candidatos/vaga, fonte que mais contrata, aceite de proposta, retenção 90 dias, custo por contratação | ✅ |
+| LGPD: anonimização de candidatos não contratados após 12 meses (configurável) | ✅ (pg_cron diário) |
+| Gestor comentar nas vagas | ⏳ próxima iteração |
 
 ## Como rodar
 
