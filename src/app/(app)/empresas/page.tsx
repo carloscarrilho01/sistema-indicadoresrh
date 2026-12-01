@@ -14,25 +14,21 @@ export default async function EmpresasPage() {
   if (!ctx.podeEditar && ctx.empresa) redirect("/");
 
   const supabase = await createClient();
-  const empresa = ctx.empresa
-    ? (
-        await supabase
+  const eid = ctx.empresa?.id;
+  const [{ data: empresa }, { data: membros }, { data: areas }] = eid
+    ? await Promise.all([
+        supabase
           .from("empresas")
           .select("id, nome, cnpj, meta_turnover, validade_pesquisa_dias, pesquisa_anonima_padrao")
-          .eq("id", ctx.empresa.id)
-          .single()
-      ).data
-    : null;
-
-  const [{ data: membros }, { data: areas }] = empresa
-    ? await Promise.all([
+          .eq("id", eid)
+          .single(),
         supabase
           .from("membros")
           .select("usuario_id, papel, area_id, perfis(nome, email), areas(nome)")
-          .eq("empresa_id", empresa.id),
-        supabase.from("areas").select("id, nome").eq("empresa_id", empresa.id).order("nome"),
+          .eq("empresa_id", eid),
+        supabase.from("areas").select("id, nome").eq("empresa_id", eid).order("nome"),
       ])
-    : [{ data: [] }, { data: [] }];
+    : [{ data: null }, { data: [] }, { data: [] }];
 
   return (
     <>

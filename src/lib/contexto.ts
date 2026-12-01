@@ -25,28 +25,35 @@ export const COOKIE_EMPRESA = "empresa_id";
 /** Usuário logado, empresas que ele acessa e a empresa selecionada. */
 export const getContexto = cache(async (): Promise<Contexto> => {
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) redirect("/login");
+  // getClaims valida o JWT localmente (chave ES256 do projeto) — sem ida ao servidor de Auth
+  const { data: auth } = await supabase.auth.getClaims();
+  const claims = auth?.claims;
+  if (!claims?.sub) redirect("/login");
 
-  const [{ data: perfil }, { data: empresas }, { data: membros }] = await Promise.all([
-    supabase.from("perfis").select("nome, email, is_admin_talent").eq("id", auth.user.id).single(),
-    supabase.from("empresas").select("id, nome, meta_turnover").order("nome"),
-    supabase.from("membros").select("empresa_id, papel, area_id").eq("usuario_id", auth.user.id),
-  ]);
+  // Perfil, empresas e vínculos em uma única consulta
+  const { data } = await supabase.rpc("meu_contexto");
+  const dados = (data ?? {}) as {
+    perfil?: { nome: string; email: string; is_admin_talent: boolean } | null;
+    empresas?: Empresa[];
+    membros?: { empresa_id: string; papel: Papel; area_id: string | null }[];
+  };
+  const perfil = dados.perfil;
+  const membros = dados.membros ?? [];
+  const usuarioEmail = typeof claims.email === "string" ? claims.email : "";
 
-  const lista = (empresas ?? []) as Empresa[];
+  const lista = dados.empresas ?? [];
   const cookieStore = await cookies();
   const escolhida = cookieStore.get(COOKIE_EMPRESA)?.value;
   const empresa = lista.find((e) => e.id === escolhida) ?? lista[0] ?? null;
 
   const isAdminTalent = Boolean(perfil?.is_admin_talent);
-  const membro = membros?.find((m) => m.empresa_id === empresa?.id);
+  const membro = membros.find((m) => m.empresa_id === empresa?.id);
   const papel: Papel | null = isAdminTalent ? "admin" : (membro?.papel ?? null);
 
   return {
-    usuarioId: auth.user.id,
-    nome: perfil?.nome ?? auth.user.email ?? "",
-    email: perfil?.email ?? auth.user.email ?? "",
+    usuarioId: claims.sub,
+    nome: perfil?.nome ?? usuarioEmail,
+    email: perfil?.email ?? usuarioEmail,
     isAdminTalent,
     empresas: lista,
     empresa,
